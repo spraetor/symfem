@@ -21,6 +21,7 @@ from symfem.polynomials import (
 )
 from symfem.quadrature import get_quadrature
 from symfem.references import Reference
+from symfem.symbols import x
 
 __all__ = ["Lagrange", "VectorLagrange", "MatrixLagrange", "SymmetricMatrixLagrange"]
 
@@ -63,9 +64,11 @@ class Lagrange(CiarletElement):
         else:
             if variant == "gl":
                 points = [i[0] for i in get_quadrature("legendre", order + 1).points]
+            elif variant == "dune":
+                points = [i[0] for i in get_quadrature("equispaced", order + 1).points]
             else:
                 points = [i[0] for i in get_quadrature(variant, order + 1).points]
-            if variant != "equispaced":
+            if variant not in ["dune", "equispaced"]:
                 assert reference.name in ["interval", "quadrilateral", "hexahedron"]
 
             for v_n, v in enumerate(reference.vertices):
@@ -77,6 +80,15 @@ class Lagrange(CiarletElement):
                         if sum(i) < order:
                             point = entity.get_point([points[j] for j in i[::-1]])
                             dofs.append(PointEvaluation(reference, point, entity=(edim, e_n)))
+
+        if variant == "dune":
+            inverse_map = reference.get_inverse_map_to_self()
+            # Dune enumerates simplex points with the first coordinate in the innermost loop.
+            dofs.sort(
+                key=lambda dof: tuple(
+                    coordinate.subs(zip(x, dof.dof_point())) for coordinate in inverse_map[::-1]
+                )
+            )
 
         poly: list[FunctionInput] = []
         poly += polynomial_set_1d(reference.tdim, order)
